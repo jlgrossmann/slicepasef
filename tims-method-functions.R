@@ -373,7 +373,7 @@ plot_from_df2 = function(df, calib=NULL, main='', ramptime=NULL, show_charge=F){
   if(!'Frame Id' %in% names(df_)) df_[df_$`#MS Type`=='PASEF','Frame Id'] = df[!duplicated(df$`Cycle Id`),'Frame Id']
   
   plot(df_[!df_[,1]=='MS1','Cycle Id'], rep(2, sum(df_$`#MS Type`!='MS1')), xlab='Ramp #', ylab='MS level', pch=16, 
-       xlim=c(0,nrow(df_)*1.1), ylim=c(.8,2.2), col=rep(1:8, each=nrepeats*nframes), xaxt='n', yaxt='n', main='subcycle sequence')
+       xlim=c(0,nrow(df_)*1.1), ylim=c(.8,2.2), col=rep(1:8, each=nrepeats*nframes), xaxt='n', yaxt='n', main='DIA cycle sequence')
   points(df_[df_$`#MS Type`=='MS1','Cycle Id'], rep(1, sum(df_$`#MS Type`=='MS1')), pch=15)
   legend('right', title='subcycle', legend=1:nsubcycles, col=1:nsubcycles, pch=16, cex=0.8, xpd=T)
   abline(v=nrow(df_), col=8, lty=2)

@@ -1,12 +1,11 @@
 # Load required libraries
+for(p in c('arrow', 'data.table', 'dplyr', 'MASS', 'scales', 'shiny', 'shinyWidgets', 'zip')) if(!requireNamespace(p, quietly=T)) install.packages(p, repos='https://cloud.r-project.org')
 library(shiny)
 library(dplyr)
 library(shinyWidgets)
 
 
 source('tims-method-functions.R')
-
-simplified = TRUE  # if TRUE: subcycles and overlap are fixed to 1 and hidden from the UI
 
 
 # Define UI
@@ -36,6 +35,9 @@ ui = navbarPage(
         width=5,
         div(class="small-text",
           tags$div(
+            div(style='margin-bottom:6px;',
+              shinyWidgets::radioGroupButtons('mode', choices=c('simplified', 'advanced'), selected='simplified', justified=T, size='xs')
+            ),
             tags$h4("Library settings"),
             fileInput("lib_file", "Select library", accept=c(".tsv", ".parquet")),
 
@@ -46,10 +48,12 @@ ui = navbarPage(
             checkboxGroupInput("charges", label='Charges to include', choices=2, selected=2, inline=T),
             sliderInput("IM_range", "Select IM range", min=0.5, max=2, value = c(0.75, 1.5), step=0.01),
             sliderInput("mz_range", "Select m/z range", min=300, max=1500, value = c(400, 1000), step=10),
-            if(!simplified) sliderInput("IM_quants", "Select IM inclusion quantiles", min=0, max=1, value = c(0.035, 0.92), step=0.005),
-            if(!simplified) div(class = "side-by-side",
-              div(style = "flex: 0 0 40%;", textInput("IM_tol", label="min IM width", value=0.1)),
-              div(style = "flex: 0 0 50%;",  textInput("min_hits", label="min precursors per mz", value = ""))
+            conditionalPanel(condition='input.mode == "advanced"',
+              sliderInput("IM_quants", "Select IM inclusion quantiles", min=0, max=1, value = c(0.035, 0.92), step=0.005),
+              div(class = "side-by-side",
+                div(style = "flex: 0 0 40%;", textInput("IM_tol", label="min IM width", value=0.1)),
+                div(style = "flex: 0 0 50%;",  textInput("min_hits", label="min precursors per mz", value = ""))
+              )
             ),
 
             hr(),
@@ -63,9 +67,13 @@ ui = navbarPage(
               div(style = "flex: 0 0 48%;", shinyWidgets::sliderTextInput("frames", "Frames", choices=1:8)),
               div(style = "flex: 0 0 48%;", sliderInput("steps", "Windows per frame", min=1, max=24, value=15, step=1))
             ),
-            if(!simplified) sliderInput("subcycles", "Subcycles", min=1, max=1, value=1, step=1),
-            if(!simplified) sliderInput("overlap", "Overlap", min=1, max=1, value=1, step=1),
-            if(!simplified) selectInput("shuffle_subs", "Shuffle subcycles", 'no'),
+            conditionalPanel(condition='input.mode == "advanced"',
+              div(class = "side-by-side", style = "align-items: flex-start;",
+                div(style = "flex: 0 0 48%;", sliderInput("subcycles", "Subcycles", min=1, max=1, value=1, step=1)),
+                div(style = "flex: 0 0 48%;", sliderInput("overlap", "Overlap", min=1, max=1, value=1, step=1))
+              ),
+              selectInput("shuffle_subs", "Shuffle subcycles", 'no')
+            ),
             div(class = "side-by-side", style = "align-items: flex-start;",
               div(style = "flex: 0 0 48%;", shinyWidgets::sliderTextInput("repeats", "Repeats", choices=1:10)),
               div(style = "flex: 0 0 48%;", shinyWidgets::sliderTextInput("ms1_dutycycle", "MS1 frequency", choices=c('2'), pre='1/'))
@@ -115,6 +123,8 @@ ui = navbarPage(
 # Define server logic
 options(shiny.maxRequestSize=5*1024^3)  # upload limit 5 GiB
 server = function(input, output, session) {
+
+  simplified = reactive(!identical(input$mode, 'advanced'))
 
   # --- Generate tab reactive values ---
   lib_data = reactiveVal(NULL)
@@ -184,7 +194,7 @@ server = function(input, output, session) {
     }
     auto_val = as.character(max(10, 10*round(nrow(lib)/25000)))
     min_hits_auto(auto_val)
-    if(!simplified) updateTextInput(session, "min_hits", value=auto_val)
+    updateTextInput(session, "min_hits", value=auto_val)
     lib_filtered(lib)
   })
 
@@ -226,18 +236,16 @@ server = function(input, output, session) {
   })
 
   observeEvent(input$frames, {
-    if(!simplified) {
-      updateSliderInput(session, "overlap", max=as.numeric(input$frames)-1)
-      if(as.numeric(input$frames)==1) updateSliderInput(session, "subcycles", max=1) else updateSliderInput(session, "subcycles", max=24)
-    }
+    updateSliderInput(session, "overlap", max=as.numeric(input$frames)-1)
+    if(as.numeric(input$frames)==1) updateSliderInput(session, "subcycles", max=1) else updateSliderInput(session, "subcycles", max=24)
   })
 
   observeEvent(input$run, {
     error_message(NULL)
   })
 
-  observeEvent(c(input$frames, input$subcycles, input$repeats), {
-    subcycles = if(simplified) 1 else input$subcycles
+  observeEvent(c(input$frames, input$subcycles, input$repeats, input$mode), {
+    subcycles = if(simplified()) 1 else input$subcycles
     cycle_len = as.numeric(input$frames) * subcycles * as.numeric(input$repeats)
     frames = as.numeric(input$frames)
     repeats = as.numeric(input$repeats)
@@ -247,8 +255,8 @@ server = function(input, output, session) {
   })
 
   input_reactive = reactive({
-    min_hits_val = if(simplified) min_hits_auto() else input$min_hits
-    IM_tol_val   = if(simplified) "0.1" else input$IM_tol
+    min_hits_val = if(simplified()) min_hits_auto() else input$min_hits
+    IM_tol_val   = if(simplified()) "0.1" else input$IM_tol
     validate(
       need(!is.null(lib_filtered()), "Please upload a library file."),
       need(!is.null(min_hits_val) && grepl("^\\d+$", min_hits_val), if(!is.null(lib_filtered())) "Please enter a valid integer for min hits." else ""),
@@ -257,7 +265,7 @@ server = function(input, output, session) {
       need(is.null(align_message()), "Please upload a report with valid runs.")
     )
     list(IM_range=input$IM_range, mz_range=input$mz_range,
-         IM_quants=if(simplified) c(0.035, 0.92) else input$IM_quants,
+         IM_quants=if(simplified()) c(0.035, 0.92) else input$IM_quants,
          min_hits=min_hits_val, IM_tol=IM_tol_val,
          lib_filtered=lib_filtered(), run=input$run)
   })
@@ -268,9 +276,9 @@ server = function(input, output, session) {
   method_inputs = reactive({
     list(
       steps = input$steps,
-      subcycles = if(simplified) 1 else input$subcycles,
+      subcycles = if(simplified()) 1 else input$subcycles,
       frames = as.numeric(input$frames),
-      overlap = if(simplified) 1 else input$overlap,
+      overlap = if(simplified()) 1 else input$overlap,
       repeats = as.numeric(input$repeats),
       ms1_dutycycle = input$ms1_dutycycle
     )
@@ -332,7 +340,7 @@ server = function(input, output, session) {
                               frames=method_inputs_debounce()$frames,
                               overlap=method_inputs_debounce()$overlap,
                               subcycles=method_inputs_debounce()$subcycles,
-                              shuffle_subs=if(simplified) 'no' else input$shuffle_subs,
+                              shuffle_subs=if(simplified()) 'no' else input$shuffle_subs,
                               repeats=method_inputs_debounce()$repeats,
                               ms1_dutycycle=1/as.numeric(method_inputs_debounce()$ms1_dutycycle),
                               write_file=F)
@@ -345,7 +353,7 @@ server = function(input, output, session) {
   observeEvent(input$downloadBtn, {
     if(is.null(method())) return(NULL)
     temp = tempdir()
-    method_name = if(simplified) {
+    method_name = if(simplified()) {
       paste0(input$prefix,"_fr",input$frames,"_st",input$steps,"_rep",input$repeats,
              "_MS1d", signif(1/as.numeric(input$ms1_dutycycle), 2))
     } else {

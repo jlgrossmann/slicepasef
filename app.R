@@ -25,7 +25,8 @@ ui = navbarPage(
     tags$style(HTML(".shiny-input-container .progress { height: 3px !important; margin-top: 2px !important; margin-bottom: 0 !important; border-radius: 0 !important; box-shadow: none !important; }")),
     tags$style(HTML("#IM_tol, #min_hits { height: 26px !important; padding-top: 2px !important; padding-bottom: 2px !important; }")),
     tags$style(HTML("#run ~ .selectize-control .selectize-input { font-size: 90% !important; min-height: 26px !important; max-height: 26px !important; padding: 2px 8px !important; line-height: 22px !important; overflow: hidden !important; white-space: nowrap !important; text-overflow: ellipsis !important; }")),
-    tags$style(HTML("#charges-label { display: inline !important; margin-right: 6px; } #charges .shiny-options-group { display: inline !important; }"))
+    tags$style(HTML("#charges-label { display: inline !important; margin-right: 6px; } #charges .shiny-options-group { display: inline !important; }")),
+    tags$style(HTML(".advanced-block { background: #e4e4e4; border-radius: 4px; padding: 4px 8px 2px 8px; margin: 0 -8px 8px -8px; }"))
   ),
 
   # --- Generate tab ---
@@ -48,7 +49,7 @@ ui = navbarPage(
             checkboxGroupInput("charges", label='Charges to include', choices=2, selected=2, inline=T),
             sliderInput("IM_range", "Select IM range", min=0.5, max=2, value = c(0.75, 1.5), step=0.01),
             sliderInput("mz_range", "Select m/z range", min=300, max=1500, value = c(400, 1000), step=10),
-            conditionalPanel(condition='input.mode == "advanced"',
+            conditionalPanel(condition='input.mode == "advanced"', class='advanced-block',
               sliderInput("IM_quants", "Select IM inclusion quantiles", min=0, max=1, value = c(0.035, 0.92), step=0.005),
               div(class = "side-by-side",
                 div(style = "flex: 0 0 40%;", textInput("IM_tol", label="min IM width", value=0.1)),
@@ -67,12 +68,11 @@ ui = navbarPage(
               div(style = "flex: 0 0 48%;", shinyWidgets::sliderTextInput("frames", "Frames", choices=1:8)),
               div(style = "flex: 0 0 48%;", sliderInput("steps", "Windows per frame", min=1, max=24, value=15, step=1))
             ),
-            conditionalPanel(condition='input.mode == "advanced"',
+            conditionalPanel(condition='input.mode == "advanced"', class='advanced-block',
               div(class = "side-by-side", style = "align-items: flex-start;",
                 div(style = "flex: 0 0 48%;", sliderInput("subcycles", "Subcycles", min=1, max=1, value=1, step=1)),
                 div(style = "flex: 0 0 48%;", sliderInput("overlap", "Overlap", min=1, max=1, value=1, step=1))
-              ),
-              selectInput("shuffle_subs", "Shuffle subcycles", 'no')
+              )
             ),
             div(class = "side-by-side", style = "align-items: flex-start;",
               div(style = "flex: 0 0 48%;", shinyWidgets::sliderTextInput("repeats", "Repeats", choices=1:10)),
@@ -230,11 +230,6 @@ server = function(input, output, session) {
     updateSelectInput(session, "run", choices=uploaded_diann()[['Run']] %>% unique() %>% sort())
   })
 
-  observeEvent(input$subcycles, {
-    if(input$subcycles<=3) choices=c('no') else if(input$subcycles<=23) choices=c('no', 'shuffle', 'split') else choices=c('no', 'split')
-    updateSelectInput(session, "shuffle_subs", choices=choices)
-  })
-
   observeEvent(input$frames, {
     updateSliderInput(session, "overlap", max=as.numeric(input$frames)-1)
     if(as.numeric(input$frames)==1) updateSliderInput(session, "subcycles", max=1) else updateSliderInput(session, "subcycles", max=24)
@@ -340,7 +335,6 @@ server = function(input, output, session) {
                               frames=method_inputs_debounce()$frames,
                               overlap=method_inputs_debounce()$overlap,
                               subcycles=method_inputs_debounce()$subcycles,
-                              shuffle_subs=if(simplified()) 'no' else input$shuffle_subs,
                               repeats=method_inputs_debounce()$repeats,
                               ms1_dutycycle=1/as.numeric(method_inputs_debounce()$ms1_dutycycle),
                               write_file=F)
@@ -357,7 +351,7 @@ server = function(input, output, session) {
       paste0(input$prefix,"_fr",input$frames,"_st",input$steps,"_rep",input$repeats,
              "_MS1d", signif(1/as.numeric(input$ms1_dutycycle), 2))
     } else {
-      paste0(input$prefix,"_fr",input$frames,"_ov",input$overlap,"_st",input$steps,"_reord-",input$shuffle_subs,
+      paste0(input$prefix,"_fr",input$frames,"_ov",input$overlap,"_st",input$steps,
              "_rep",input$repeats,"_sub",input$subcycles,"_MS1d", signif(1/as.numeric(input$ms1_dutycycle), 2))
     }
     write.table(method()[,-8], file.path(temp, paste0(method_name, '.txt')), sep=',', quote=F, row.names=F)

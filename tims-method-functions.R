@@ -84,7 +84,6 @@ generate_windows2 = function(
                        #   note: overlap < frames; unless overlap & frames = 1; overlap = 1 means no overlap
                        # split functionality is fulfilled by subcycle option
   subcycles = 1,       # number of different mz window sets per IM window, i.e. number of different mz borders between frames
-  shuffle_subs = c('no', 'split', 'shuffle'),    # alter order of subcycles within cycle? no=original order, split=same behaviour as "split=1" before, "shuffle" = move around the mz range as much as possible
   repeats = 1,         # how many times each frame is repeated (directly in succession)
   ms1_dutycycle = 1/3, # MS1 duty cycle (fraction of total duty cycle)
   write_file = F,      # write method to file
@@ -188,49 +187,6 @@ generate_windows2 = function(
     }
   }
   
-  # reordering of subcycles
-  if (!shuffle_subs[1] %in% c('split', 'shuffle') | subcycles<4) shuffle_subs = 'no'
-  
-  if(shuffle_subs[1]=='shuffle'){
-    if(subcycles>23) stop('shuffle only up to 23 subcycles')
-    reorder_vectors = list(1, # 1
-                           1:2, #2
-                           1:3, #3
-                           c(1,3,2,4), #4 
-                           c(1,3,5,2,4), # 5
-                           c(1,3,6,4,2,5), # 6 
-                           c(1,5,2,6,3,7,4), # 7
-                           c(1,4,7,5,2,8,3,6), # 8
-                           c(1,6,2,7,3,8,4,9,5), # 9
-                           c(1,6,2,9,5,10,4,8,3,7), # 10
-                           c(1,7,2,8,3,9,4,10,5,11,6), # 11
-                           c(1,6,11,4,9,2,8,3,10,5,12,7), # 12
-                           c(1,8,2,9,3,10,4,11,5,12,6,13,7), # 13
-                           c(1,12,4,10,5,11,14,6,13,8,3,9,2,7), # 14
-                           c(1,9,2,10,3,11,4,12,5,13,6,14,7,15,8), # 15
-                           c(1,7,12,3,13,9,16,6,14,4,10,2,11,5,15,8), # 16
-                           c(1,10,2,11,3,12,4,13,5,14,6,15,7,16,8,17,9), # 17
-                           c(1,11,18,10,17,5,13,4,12,3,15,9,2,7,16,8,14,6), # 18
-                           c(1,11,2,12,3,13,4,14,5,15,6,16,7,17,8,18,9,19,10), # 19
-                           c(1,14,3,20,4,11,6,16,2,17,9,19,10,15,5,18,8,13,7,12), #20 
-                           c(1,12,2,13,3,14,4,15,5,16,6,17,7,18,8,19,9,20,10,21,11), # 21
-                           c(1,12,22,13,6,11,3,20,8,14,23,17,9,19,4,18,2,15,5,21,7,16), # 22
-                           c(1,13,2,14,3,15,4,16,5,17,6,18,7,19,8,20,9,21,10,22,11,23,12) # 23
-                           )
-  } else if(shuffle_subs[1]=='split'){
-    reorder_vectors = list()
-    reorder_vectors[[subcycles]] = c(sequence(ceiling(subcycles/2), by=2), sequence(floor(subcycles/2), by=2)+1)
-  }
-  
-  if(shuffle_subs[1] %in% c('split', 'shuffle')){
-    reo = reorder_vectors[[subcycles]]
-    wins = sapply(wins, function(w) {
-      w[1] = which(reo==w[1])
-      w
-    }, simplify=F)
-  }
-  
-  
   # Convert dataframe to table for easy import into TIMS/OTOF Control
   # turn window list into table
   tbl = as.data.frame(do.call(rbind, wins))
@@ -287,7 +243,7 @@ generate_windows2 = function(
   final$`Cycle Id` = as.numeric(as.factor(final$`Cycle Id`))-1
   
   if(write_file){
-    fname = paste0(method_id,"_fr",frames,"_ov",overlap,"_st",steps,"_reord-",shuffle_subs[1],"_rep",repeats,"_sub",subcycles,"_MS1d", signif(ms1_dutycycle, 2), ".txt")
+    fname = paste0(method_id,"_fr",frames,"_ov",overlap,"_st",steps,"_rep",repeats,"_sub",subcycles,"_MS1d", signif(ms1_dutycycle, 2), ".txt")
     write.table(final[,-8], fname, sep=',',quote=F,row.names=F)
     cat('\nwritten to ', fname, '\n')
   }
